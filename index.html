@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <title>Web3 ToDo (C20)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- web3.js з CDN (можна взяти той, що в Remix) -->
+  <script src="https://cdn.jsdelivr.net/npm/web3@1.10.4/dist/web3.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#0f172a; color:#fff; margin:0; }
+    header { padding:1rem 1.25rem; background:#111827; display:flex; justify-content:space-between; align-items:center; }
+    button { cursor:pointer; }
+    .btn { background:#38bdf8; border:none; padding:0.4rem 0.8rem; border-radius:0.5rem; font-weight:600; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    main { max-width:900px; margin:1.5rem auto; padding:0 1.25rem 4rem; }
+    h1 { margin-top:0; }
+    .task-form { display:flex; gap:.5rem; margin-bottom:1rem; }
+    .task-form input { flex:1; padding:.5rem .6rem; border-radius:.4rem; border:1px solid #334155; background:#020617; color:#fff; }
+    .list { display:grid; gap:.5rem; }
+    .task { background:#1f2937; border:1px solid #334155; border-radius:.5rem; padding:.55rem .7rem; display:flex; justify-content:space-between; align-items:center; }
+    .task.done .title { text-decoration:line-through; color:#94a3b8; }
+    .small { font-size:.75rem; color:#94a3b8; }
+    .row { display:flex; gap:.4rem; align-items:center; }
+  </style>
+</head>
+<body>
+  <header>
+    <div><strong>C20: Web3 + Solidity</strong></div>
+    <button id="connectBtn" class="btn">Підключити MetaMask</button>
+  </header>
+  <main>
+    <h1>Мій блокчейн ToDo</h1>
+    <p class="small">C20: смарт-контракт + web3.js інтерфейс. Дані зберігаються в контракті.</p>
+
+    <div class="task-form">
+      <input id="taskInput" type="text" placeholder="Нова задача..." />
+      <button id="addBtn" class="btn">Додати</button>
+    </div>
+
+    <h2>Список</h2>
+    <div id="tasks" class="list"></div>
+
+    <p class="small" id="status"></p>
+  </main>
+
+  <script>
+    const CONTRACT_ADDRESS = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+
+    const CONTRACT_ABI = [
+      {
+        "inputs": [
+          { "internalType": "string", "name": "title", "type": "string" }
+        ],
+        "name": "createTask",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          { "internalType": "uint256", "name": "id", "type": "uint256" }
+        ],
+        "name": "toggleTask",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [
+          { "internalType": "uint256", "name": "id", "type": "uint256" }
+        ],
+        "name": "deleteTask",
+        "outputs": [],
+        "stateMutability": "nonpayable",
+        "type": "function"
+      },
+      {
+        "inputs": [],
+        "name": "getAllTasks",
+        "outputs": [
+          {
+            "components": [
+              { "internalType": "uint256", "name": "id", "type": "uint256" },
+              { "internalType": "string", "name": "title", "type": "string" },
+              { "internalType": "bool", "name": "done", "type": "bool" },
+              { "internalType": "address", "name": "owner", "type": "address" }
+            ],
+            "internalType": "struct Web3Todo.Task[]",
+            "name": "",
+            "type": "tuple[]"
+          }
+        ],
+        "stateMutability": "view",
+        "type": "function"
+      }
+    ];
+
+    let web3;
+    let contract;
+    let currentAccount;
+
+    const connectBtn = document.getElementById('connectBtn');
+    const addBtn = document.getElementById('addBtn');
+    const taskInput = document.getElementById('taskInput');
+    const tasksDiv = document.getElementById('tasks');
+    const statusP = document.getElementById('status');
+
+    async function connect() {
+      if (window.ethereum) {
+        try {
+          const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+          currentAccount = accounts[0];
+          web3 = new Web3(window.ethereum);
+          contract = new web3.eth.Contract(CONTRACT_ABI, CONTRACT_ADDRESS);
+          connectBtn.textContent = currentAccount.slice(0,6) + "..." + currentAccount.slice(-4);
+          connectBtn.disabled = true;
+          statusP.textContent = "Підключено до гаманця. Контракт: " + CONTRACT_ADDRESS;
+          await loadTasks();
+        } catch (err) {
+          console.error(err);
+          statusP.textContent = "Помилка підключення: " + err.message;
+        }
+      } else {
+        alert("Потрібен MetaMask!");
+      }
+    }
+
+    async function loadTasks() {
+      if (!contract) return;
+      tasksDiv.innerHTML = "Завантаження...";
+      try {
+        const tasks = await contract.methods.getAllTasks().call();
+        renderTasks(tasks);
+      } catch (err) {
+        console.error(err);
+        tasksDiv.innerHTML = "Не вдалося завантажити задачі.";
+      }
+    }
+
+    function renderTasks(tasks) {
+      if (!tasks || tasks.length === 0) {
+        tasksDiv.innerHTML = "<p class='small'>Поки що немає задач.</p>";
+        return;
+      }
+      tasksDiv.innerHTML = "";
+      tasks.forEach(t => {
+        const div = document.createElement('div');
+        div.className = "task" + (t.done ? " done" : "");
+        const left = document.createElement('div');
+        left.className = "row";
+        const title = document.createElement('div');
+        title.className = "title";
+        title.textContent = `#${t.id} ${t.title}`;
+        const owner = document.createElement('div');
+        owner.className = "small";
+        owner.textContent = t.owner.slice(0, 8) + "...";
+        left.appendChild(title);
+        left.appendChild(owner);
+
+        const btns = document.createElement('div');
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.textContent = t.done ? "↩" : "✓";
+        toggleBtn.className = "btn";
+        toggleBtn.style.marginRight = ".25rem";
+        toggleBtn.onclick = () => toggleTask(t.id);
+
+        const delBtn = document.createElement('button');
+        delBtn.textContent = "🗑";
+        delBtn.className = "btn";
+        delBtn.onclick = () => deleteTask(t.id);
+
+        btns.appendChild(toggleBtn);
+        btns.appendChild(delBtn);
+
+        div.appendChild(left);
+        div.appendChild(btns);
+        tasksDiv.appendChild(div);
+      });
+    }
+
+    async function addTask() {
+      const title = taskInput.value.trim();
+      if (!title) return;
+      if (!contract || !currentAccount) return alert("Підключи MetaMask");
+
+      statusP.textContent = "Відправляю транзакцію...";
+      try {
+        await contract.methods.createTask(title).send({ from: currentAccount });
+        taskInput.value = "";
+        statusP.textContent = "Готово";
+        await loadTasks();
+      } catch (err) {
+        console.error(err);
+        statusP.textContent = "Помилка: " + err.message;
+      }
+    }
+
+    async function toggleTask(id) {
+      if (!contract || !currentAccount) return;
+      statusP.textContent = "Транзакція toggle...";
+      try {
+        await contract.methods.toggleTask(id).send({ from: currentAccount });
+        statusP.textContent = "Готово";
+        await loadTasks();
+      } catch (err) {
+        console.error(err);
+        statusP.textContent = "Помилка: " + err.message;
+      }
+    }
+
+    async function deleteTask(id) {
+      if (!contract || !currentAccount) return;
+      statusP.textContent = "Транзакція delete...";
+      try {
+        await contract.methods.deleteTask(id).send({ from: currentAccount });
+        statusP.textContent = "Готово";
+        await loadTasks();
+      } catch (err) {
+        console.error(err);
+        statusP.textContent = "Помилка: " + err.message;
+      }
+    }
+
+    connectBtn.addEventListener('click', connect);
+    addBtn.addEventListener('click', addTask);
+  </script>
+</body>
+</html>

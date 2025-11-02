@@ -1,0 +1,39 @@
+{
+  "_format": "hh3-sol-build-info-1",
+  "id": "solc-0_8_28-c8cfa6c4f64a75291e12723a3af8164d65a091dc",
+  "solcVersion": "0.8.28",
+  "solcLongVersion": "0.8.28+commit.7893614a",
+  "userSourceNameMap": {
+    "contracts/Web3Todo.sol": "project/contracts/Web3Todo.sol"
+  },
+  "input": {
+    "language": "Solidity",
+    "settings": {
+      "evmVersion": "cancun",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "outputSelection": {
+        "*": {
+          "": [
+            "ast"
+          ],
+          "*": [
+            "abi",
+            "evm.bytecode",
+            "evm.deployedBytecode",
+            "evm.methodIdentifiers",
+            "metadata"
+          ]
+        }
+      },
+      "remappings": []
+    },
+    "sources": {
+      "project/contracts/Web3Todo.sol": {
+        "content": "// SPDX-License-Identifier: MIT\r\npragma solidity ^0.8.20;\r\n\r\ncontract Web3Todo {\r\n    struct Task {\r\n        uint256 id;\r\n        string title;\r\n        bool done;\r\n        address owner;\r\n    }\r\n\r\n    uint256 public nextId;\r\n    mapping(uint256 => Task) public tasks;\r\n    uint256[] private taskIds;\r\n\r\n    event TaskCreated(uint256 id, string title, address owner);\r\n    event TaskToggled(uint256 id, bool done);\r\n    event TaskDeleted(uint256 id);\r\n\r\n    function createTask(string calldata title) external {\r\n        require(bytes(title).length > 0, \"Empty title\");\r\n        uint256 id = ++nextId;\r\n        tasks[id] = Task(id, title, false, msg.sender);\r\n        taskIds.push(id);\r\n        emit TaskCreated(id, title, msg.sender);\r\n    }\r\n\r\n    function toggleTask(uint256 id) external {\r\n        Task storage t = tasks[id];\r\n        require(t.id != 0, \"No task\");\r\n        require(t.owner == msg.sender, \"Not your task\");\r\n        t.done = !t.done;\r\n        emit TaskToggled(id, t.done);\r\n    }\r\n\r\n    function deleteTask(uint256 id) external {\r\n        Task storage t = tasks[id];\r\n        require(t.id != 0, \"No task\");\r\n        require(t.owner == msg.sender, \"Not your task\");\r\n        delete tasks[id];\r\n        for (uint256 i = 0; i < taskIds.length; i++) {\r\n            if (taskIds[i] == id) {\r\n                taskIds[i] = taskIds[taskIds.length - 1];\r\n                taskIds.pop();\r\n                break;\r\n            }\r\n        }\r\n        emit TaskDeleted(id);\r\n    }\r\n\r\n    function getAllTasks() external view returns (Task[] memory) {\r\n        Task[] memory list = new Task[](taskIds.length);\r\n        for (uint256 i = 0; i < taskIds.length; i++) {\r\n            list[i] = tasks[taskIds[i]];\r\n        }\r\n        return list;\r\n    }\r\n}\r\n"
+      }
+    }
+  }
+}
